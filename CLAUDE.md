@@ -41,6 +41,9 @@ the documentation address ranges.
 - Text from the command is cut to length in `report()` and shown as plain
   text; every `Text` sets `textFormat: Text.PlainText`.
 - Never edit `/usr/share/omarchy`.
+- QML changes need `omarchy restart shell`; the symlinked folder is not
+  hot-reloaded, and neither `reloadPlugins` nor turning the plugin off and on
+  loads the new file.
 
 ## Checks
 
