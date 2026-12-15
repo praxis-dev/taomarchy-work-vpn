@@ -1,0 +1,85 @@
+#!/usr/bin/python3 -I
+"""SAML login to a Cisco ASA / AnyConnect VPN gateway: work-vpn-login <gateway> [group] [client version]
+
+Opens the company login page in an embedded browser window (the gateway accepts no other
+kind for this login), and prints 'cookie=<session token>' and 'gwcert=<certificate pin>'
+on stdout for NetworkManager. The sign-in to the identity provider is kept in
+~/.local/share/work-vpn, so later logins pass without typing."""
+import base64, hashlib, os, re, socket, ssl, subprocess, sys, urllib.request
+import xml.etree.ElementTree as ET
+from xml.sax.saxutils import escape
+import gi
+gi.require_version("Gtk", "3.0"); gi.require_version("WebKit2", "4.1")
+from gi.repository import Gtk, WebKit2, GLib
+
+if len(sys.argv) < 2: sys.exit(__doc__)
+GW = sys.argv[1]
+GROUP = sys.argv[2] if len(sys.argv) > 2 else ""
+VER = sys.argv[3] if len(sys.argv) > 3 else "4.10.07061"
+if not re.fullmatch(r"[A-Za-z0-9.-]+", GW): sys.exit("bad gateway name")
+UA = "AnyConnect Linux_64 " + VER
+HEAD = ('<?xml version="1.0" encoding="UTF-8"?><config-auth client="vpn" type="%s" aggregate-auth-version="2">'
+        '<version who="vpn">' + VER + '</version><device-id>linux-64</device-id>')
+
+def post(body):
+    req = urllib.request.Request("https://%s/" % GW, data=body.encode(), headers={
+        "User-Agent": UA, "X-Aggregate-Auth": "1", "X-Transcend-Version": "1",
+        "Content-Type": "application/x-www-form-urlencoded"})
+    return urllib.request.urlopen(req, timeout=30).read().decode()
+
+def log(*a): print(*a, file=sys.stderr, flush=True)
+
+def fail(message):
+    log("work-vpn: " + message); sys.exit(1)
+
+def ask(body, what):
+    try: return post(body)
+    except Exception as error: fail("%s: the gateway %s did not answer (%s)" % (what, GW, error))
+
+init = ask(HEAD % "init" + "<group-access>https://%s/</group-access>%s"
+            "<capabilities><auth-method>single-sign-on-v2</auth-method></capabilities></config-auth>"
+            % (GW, "<group-select>%s</group-select>" % escape(GROUP) if GROUP else ""), "login")
+try: root = ET.fromstring(init)
+except ET.ParseError: fail("%s did not answer as a Cisco AnyConnect gateway" % GW)
+login = root.findtext(".//sso-v2-login"); final = root.findtext(".//sso-v2-login-final")
+cname = root.findtext(".//sso-v2-token-cookie-name") or "acSamlv2Token"
+opaque = re.search(r"<opaque.*?</opaque>", init, re.S)
+if not (login and opaque): fail("%s does not offer the browser (SAML) login; other kinds of login are not handled" % GW)
+
+data = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "work-vpn")
+mgr = WebKit2.WebsiteDataManager(base_data_directory=data, base_cache_directory=data + "/cache")
+ctx = WebKit2.WebContext.new_with_website_data_manager(mgr)
+cm = ctx.get_cookie_manager()
+cm.set_persistent_storage(data + "/cookies.sqlite", WebKit2.CookiePersistentStorage.SQLITE)
+view = WebKit2.WebView.new_with_context(ctx)
+win = Gtk.Window(title="Work VPN login"); win.set_default_size(560, 760); win.add(view)
+token = {}
+
+def got(cmgr, res):
+    try: cookies = cmgr.get_cookies_finish(res)
+    except Exception as e: log("cookie read failed:", e); return
+    for c in cookies:
+        if c.get_name() == cname and c.get_value():
+            token["v"] = c.get_value(); Gtk.main_quit()
+
+def changed(v, ev):
+    uri = v.get_uri() or ""
+    if uri.startswith("https://%s/" % GW): cm.get_cookies("https://%s/" % GW, None, got)
+
+view.connect("load-changed", changed)
+win.connect("destroy", lambda *_: Gtk.main_quit())
+view.load_uri(login); win.show_all(); Gtk.main()
+if "v" not in token: fail("the login window was closed before the sign-in finished")
+win.hide()
+cm.delete_cookies_for_domain(GW)   # the SAML token is single use; keep only the Microsoft sign-in
+
+reply = ask(HEAD % "auth-reply" + "<session-token/><session-id/>" + opaque.group(0) +
+             "<auth><sso-token>%s</sso-token></auth></config-auth>" % escape(token["v"]), "login")
+st = ET.fromstring(reply).findtext(".//session-token")
+if not st: fail("the gateway refused the sign-in" + (": " + ET.fromstring(reply).findtext(".//error", "").strip()[:200] if "<error" in reply else ""))
+# Pin the public key of the certificate that passed normal verification against the system CAs.
+with ssl.create_default_context().wrap_socket(socket.create_connection((GW, 443), timeout=30), server_hostname=GW) as s:
+    der = s.getpeercert(True)
+pub = subprocess.run(["openssl", "x509", "-inform", "der", "-noout", "-pubkey"], input=der, capture_output=True, check=True).stdout
+spki = subprocess.run(["openssl", "pkey", "-pubin", "-outform", "der"], input=pub, capture_output=True, check=True).stdout
+print("cookie=" + st); print("gwcert=pin-sha256:" + base64.b64encode(hashlib.sha256(spki).digest()).decode())

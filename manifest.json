@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "id": "praxis-dev.work-vpn",
+  "name": "Work VPN",
+  "version": "1.0.0",
+  "author": "Igor Chesnokov",
+  "license": "MIT",
+  "description": "A company VPN (Cisco AnyConnect with browser login) that carries only company traffic: a bar icon that shows whether it is on, with a panel to connect, disconnect and see what goes through it.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Widget.qml"
+  },
+  "barWidget": {
+    "displayName": "Work VPN",
+    "description": "Shows whether the company VPN is on. Click to connect, disconnect and see what goes through it.",
+    "category": "Network",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "gateway": "",
+      "group": ""
+    },
+    "schema": [
+      {
+        "key": "gateway",
+        "type": "string",
+        "label": "VPN gateway (for example vpn.example.com)",
+        "defaultValue": ""
+      },
+      {
+        "key": "group",
+        "type": "string",
+        "label": "Connection profile on the gateway (blank for its default)",
+        "defaultValue": ""
+      }
+    ]
+  }
+}
