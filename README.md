@@ -30,8 +30,8 @@ Part of taomarchy, an opinionated set of interface tweaks for
 ## Install
 
 ```bash
-git clone https://github.com/praxis-dev/omarchy-work-vpn ~/.local/share/omarchy-work-vpn
-~/.local/share/omarchy-work-vpn/install.sh
+git clone https://github.com/praxis-dev/taomarchy-work-vpn ~/.local/share/taomarchy-work-vpn
+~/.local/share/taomarchy-work-vpn/install.sh
 ```
 
 It installs the packages `openconnect`, `networkmanager-openconnect`,
