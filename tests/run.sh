@@ -94,6 +94,25 @@ check "site added with its public address" '[.domains, .routes]' '[["portal.exam
 "$run" remove 192.0.2.5 >/dev/null; "$run" remove portal.example.com >/dev/null
 check "removed" '[.domains, .routes]' '[[],["10.0.0.0/8","203.0.113.7/32"]]'
 
+cat > "$tmp/fake/hyprctl" <<EOF2
+#!/usr/bin/env bash
+case "\$*" in
+  "clients -j") cat "$tmp/clients" ;;
+  "activeworkspace -j") echo '{"id":3}' ;;
+  dispatch*) echo "\$2" >> "$tmp/dispatched" ;;
+esac
+EOF2
+chmod +x "$tmp/fake/hyprctl"
+echo '[{"class":"other","address":"0x1"}]' > "$tmp/clients"
+refuses "no login window to bring up" login-window
+echo '[{"class":"other","address":"0x1"},{"class":"work-vpn-login","address":"0xabc"}]' > "$tmp/clients"
+"$run" login-window
+want='hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0xabc" })
+hl.dsp.focus({ window = "address:0xabc" })'
+[[ $(cat "$tmp/dispatched") == "$want" ]] && echo "ok   login window brought to the workspace in view" || { echo "FAIL login window: $(cat "$tmp/dispatched")"; failed=1; }
+echo '[{"class":"work-vpn-login","address":"0xabc\"}) os.exit("}]' > "$tmp/clients"
+refuses "rejects a window address that is not one" login-window
+
 refuses "rejects a shell-shaped value" add '$(reboot)'
 refuses "rejects a bare word" add intranet
 refuses "rejects an unknown split value" split maybe

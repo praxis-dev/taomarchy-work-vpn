@@ -24,7 +24,9 @@ Part of taomarchy, an opinionated set of interface tweaks for
   Omarchy's widget settings.
 - **Login.** Connecting opens a small window with the company sign-in page. The
   sign-in is remembered in `~/.local/share/work-vpn`, so later logins pass
-  without typing. No `sudo` password is needed: NetworkManager runs the tunnel.
+  without typing. While that window waits for you, the panel says so and its
+  switch brings the window to the workspace in view. No `sudo` password is
+  needed: NetworkManager runs the tunnel.
 - **A message** when the VPN drops without being asked to, and when a connect fails.
 
 ## Install
@@ -51,6 +53,7 @@ Everything the panel does, from a terminal:
 ```bash
 work-vpn configure vpn.example.com ["Connection profile"]
 work-vpn up | down | status
+work-vpn login-window              # bring the waiting login window to the workspace in view
 work-vpn split on|off              # only company traffic through the VPN, or everything
 work-vpn add 10.20.0.0/16          # a network or an address
 work-vpn add portal.example.com    # a site: its name is looked up at the company, its addresses go through the VPN

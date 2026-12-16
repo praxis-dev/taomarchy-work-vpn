@@ -5,6 +5,7 @@
 #
 #   work-vpn configure <gateway> [group]   the gateway's name and, if it has several, the connection profile
 #   work-vpn up | down | status [--json] | watch
+#   work-vpn login-window        bring the login window of a running `up` to the workspace in view
 #   work-vpn split on|off        only company traffic through the VPN, or everything
 #   work-vpn add <what>          send a network (10.1.0.0/16), an address or a site name through the VPN
 #   work-vpn remove <what>
@@ -159,6 +160,15 @@ case "${1:-status}" in
     printf 'vpn.secrets.cookie:%s\nvpn.secrets.gateway:%s\nvpn.secrets.gwcert:%s\n' "$cookie" "$GATEWAY" "$pin" > "$secrets"
     nmcli con up "$NAME" passwd-file "$secrets"; rc=$?
     rm -f "$secrets"; exit $rc ;;
+  login-window)
+    # The login waits for the user; its window may be on a workspace they left.
+    command -v hyprctl >/dev/null || die "the login window can only be brought up under Hyprland"
+    address=$(hyprctl clients -j 2>/dev/null | jq -r '[.[] | select(.class == "work-vpn-login")][0].address // empty')
+    [[ $address =~ ^0x[0-9a-f]+$ ]] || die "no login window is open"
+    workspace=$(hyprctl activeworkspace -j 2>/dev/null | jq -r '.id')
+    [[ $workspace =~ ^-?[0-9]+$ ]] || die "could not tell which workspace is in view"
+    hyprctl dispatch "hl.dsp.window.move({ workspace = \"$workspace\", follow = false, window = \"address:$address\" })" >/dev/null &&
+      hyprctl dispatch "hl.dsp.focus({ window = \"address:$address\" })" >/dev/null || die "could not bring the login window up" ;;
   down) [[ $(state) == off ]] || nmcli con down "$NAME" ;;
   status) if [[ ${2:-} == --json ]]; then status_json; else status_text; fi ;;
   watch)
@@ -179,5 +189,5 @@ case "${1:-status}" in
     nmcli con mod "$NAME" ipv4.never-default "$value" ipv6.never-default "$value" || die "could not change the connection"
     [[ $(state) == off ]] || echo "Saved. It applies from the next connect: work-vpn down, then work-vpn up." ;;
   add|remove) change "$1" "${2:-}" ;;
-  *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

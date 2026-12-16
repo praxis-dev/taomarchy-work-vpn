@@ -137,7 +137,10 @@ Panel {
   }
   function connect() { if (configured && ready && info.state === "off" && !busy) run("up", ["up"]) }
   function disconnect() { if (info.state !== "off" && !busy) run("down", ["down"]) }
-  function flip() { if (info.state === "off") connect(); else disconnect() }
+  // The login window is open and waits for the sign-in.
+  readonly property bool signingIn: asked === "up" && info.state === "off"
+  function showLogin() { if (!loginWindow.running) loginWindow.running = true }
+  function flip() { if (signingIn) showLogin(); else if (info.state === "off") connect(); else disconnect() }
   function setSplit(only) { run("change", ["split", only ? "on" : "off"]) }
   function add(what) { var text = String(what || "").trim(); return text !== "" && run("change", ["add", text]) }
   function remove(what) { run("change", ["remove", what]) }
@@ -214,6 +217,7 @@ Panel {
   Process { id: saveGateway; onExited: saveGroup.running = true }
   Process { id: saveGroup; onExited: root.sync() }
   Process { id: notifier }
+  Process { id: loginWindow; command: [root.script, "login-window"] }
 
   ShellIpc {
     target: root.ipcTarget
@@ -354,7 +358,7 @@ Panel {
           // reaches the widget through this item.
           readonly property bool checked: root.phase === "on" || root.phase === "connecting"
           readonly property bool usable: root.configured && root.ready
-          readonly property string hint: root.info.state === "off" ? strings.t("connect") : strings.t("disconnect")
+          readonly property string hint: root.signingIn ? strings.t("login.show") : root.info.state === "off" ? strings.t("connect") : strings.t("disconnect")
           readonly property string glyph: root.glyph
           function flip() { root.flip() }
 
@@ -404,6 +408,12 @@ Panel {
           font.family: root.fontFamily
           font.pixelSize: Style.font.body
           wrapMode: Text.Wrap
+        }
+
+        Note {
+          visible: root.signingIn
+          text: strings.t("login.waiting")
+          color: root.foreground
         }
 
         Note {

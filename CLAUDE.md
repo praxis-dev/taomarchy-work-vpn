@@ -5,7 +5,7 @@ commits, the README and any image: gateway names, connection profiles,
 company networks and site names, addresses. Examples use `example.com` and
 the documentation address ranges.
 
-- `bin/work-vpn`: configure, up, down, status, watch, split, add, remove
+- `bin/work-vpn`: configure, up, down, status, watch, login-window, split, add, remove
 - `bin/work-vpn-login`: the SAML login in an embedded browser window; prints the
   session token and the certificate pin for NetworkManager
 - `Widget.qml`: the bar icon and the panel; follows `work-vpn watch`

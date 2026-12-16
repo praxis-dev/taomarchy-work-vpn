@@ -4,6 +4,8 @@
   "state.off": "Off",
   "state.connecting": "Connecting…",
   "state.disconnecting": "Disconnecting…",
+  "login.waiting": "Finish the sign-in in the login window. The switch brings that window here.",
+  "login.show": "Show the login window",
   "connect": "Connect",
   "disconnect": "Disconnect",
   "tooltip.off": "Work VPN is off",
