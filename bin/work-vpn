@@ -174,7 +174,9 @@ case "${1:-status}" in
   watch)
     # One status line now and one after every NetworkManager event, for the bar widget.
     status_json
-    exec 3< <(exec nmcli monitor); monitor=$!
+    # The monitor is told to end when this watcher dies, however it dies: the shell kills a
+    # watcher outright when it rebuilds the bar, and no trap runs then.
+    exec 3< <(exec setpriv --pdeathsig TERM nmcli monitor); monitor=$!
     trap 'kill "$monitor" 2>/dev/null' EXIT; trap 'exit 0' TERM INT HUP
     while read -r _ <&3; do
       while read -r -t 0.4 _ <&3; do :; done
