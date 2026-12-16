@@ -25,8 +25,9 @@ Part of taomarchy, an opinionated set of interface tweaks for
 - **Login.** Connecting opens a small window with the company sign-in page. The
   sign-in is remembered in `~/.local/share/work-vpn`, so later logins pass
   without typing. While that window waits for you, the panel says so and its
-  switch brings the window to the workspace in view. No `sudo` password is
-  needed: NetworkManager runs the tunnel.
+  switch brings the window to the workspace in view. A sign-in finished too
+  late for the gateway (it takes one for a few minutes only) is asked for once
+  more by itself. No `sudo` password is needed: NetworkManager runs the tunnel.
 - **A message** when the VPN drops without being asked to, and when a connect fails.
 
 ## Install

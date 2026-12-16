@@ -36,15 +36,19 @@ def ask(body, what):
     try: return post(body)
     except Exception as error: fail("%s: the gateway %s did not answer (%s)" % (what, GW, error))
 
-init = ask(HEAD % "init" + "<group-access>https://%s/</group-access>%s"
-            "<capabilities><auth-method>single-sign-on-v2</auth-method></capabilities></config-auth>"
-            % (GW, "<group-select>%s</group-select>" % escape(GROUP) if GROUP else ""), "login")
-try: root = ET.fromstring(init)
-except ET.ParseError: fail("%s did not answer as a Cisco AnyConnect gateway" % GW)
-login = root.findtext(".//sso-v2-login"); final = root.findtext(".//sso-v2-login-final")
-cname = root.findtext(".//sso-v2-token-cookie-name") or "acSamlv2Token"
-opaque = re.search(r"<opaque.*?</opaque>", init, re.S)
-if not (login and opaque): fail("%s does not offer the browser (SAML) login; other kinds of login are not handled" % GW)
+def begin():
+    """Asks the gateway for a new login: the page to open, the cookie that will carry the token, the opaque part to send back."""
+    init = ask(HEAD % "init" + "<group-access>https://%s/</group-access>%s"
+               "<capabilities><auth-method>single-sign-on-v2</auth-method></capabilities></config-auth>"
+               % (GW, "<group-select>%s</group-select>" % escape(GROUP) if GROUP else ""), "login")
+    try: root = ET.fromstring(init)
+    except ET.ParseError: fail("%s did not answer as a Cisco AnyConnect gateway" % GW)
+    login = root.findtext(".//sso-v2-login")
+    opaque = re.search(r"<opaque.*?</opaque>", init, re.S)
+    if not (login and opaque): fail("%s does not offer the browser (SAML) login; other kinds of login are not handled" % GW)
+    return {"login": login, "opaque": opaque.group(0), "cname": root.findtext(".//sso-v2-token-cookie-name") or "acSamlv2Token"}
+
+now = begin()
 
 data = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "work-vpn")
 mgr = WebKit2.WebsiteDataManager(base_data_directory=data, base_cache_directory=data + "/cache")
@@ -54,26 +58,50 @@ cm.set_persistent_storage(data + "/cookies.sqlite", WebKit2.CookiePersistentStor
 view = WebKit2.WebView.new_with_context(ctx)
 win = Gtk.Window(title="Work VPN login"); win.set_default_size(560, 760); win.add(view)
 token = {}
+again = {"left": 1, "timer": 0}
 
 def got(cmgr, res):
     try: cookies = cmgr.get_cookies_finish(res)
     except Exception as e: log("cookie read failed:", e); return
     for c in cookies:
-        if c.get_name() == cname and c.get_value():
-            token["v"] = c.get_value(); Gtk.main_quit()
+        if c.get_name() == now["cname"] and c.get_value():
+            token["v"] = c.get_value(); Gtk.main_quit(); return
+
+def stuck():
+    # A page of the gateway has stayed for a while and there is no token: the
+    # gateway did not take the sign-in. It takes one only for a few minutes
+    # after it offered the login, and this one may have waited longer. The
+    # identity provider remembers the sign-in now, so a new login passes by itself.
+    again["timer"] = 0
+    if "v" in token: return False
+    if again["left"] > 0:
+        again["left"] -= 1
+        log("the gateway did not take the sign-in; asking for a new login")
+        try: now.update(begin())
+        except SystemExit: token["failed"] = True; Gtk.main_quit(); return False
+        view.load_uri(now["login"])
+    else:
+        token["refused"] = True; Gtk.main_quit()
+    return False
 
 def changed(v, ev):
+    if again["timer"]: GLib.source_remove(again["timer"]); again["timer"] = 0
     uri = v.get_uri() or ""
-    if uri.startswith("https://%s/" % GW): cm.get_cookies("https://%s/" % GW, None, got)
+    if not uri.startswith("https://%s/" % GW): return
+    cm.get_cookies("https://%s/" % GW, None, got)
+    # On the way to the token the gateway's pages pass one into the next at once.
+    if ev == WebKit2.LoadEvent.FINISHED: again["timer"] = GLib.timeout_add_seconds(8, stuck)
 
 view.connect("load-changed", changed)
 win.connect("destroy", lambda *_: Gtk.main_quit())
-view.load_uri(login); win.show_all(); Gtk.main()
+view.load_uri(now["login"]); win.show_all(); Gtk.main()
+if "failed" in token: sys.exit(1)
+if "refused" in token: fail("the gateway did not take the sign-in; connect again and finish the sign-in within a few minutes")
 if "v" not in token: fail("the login window was closed before the sign-in finished")
 win.hide()
 cm.delete_cookies_for_domain(GW)   # the SAML token is single use; keep only the Microsoft sign-in
 
-reply = ask(HEAD % "auth-reply" + "<session-token/><session-id/>" + opaque.group(0) +
+reply = ask(HEAD % "auth-reply" + "<session-token/><session-id/>" + now["opaque"] +
              "<auth><sso-token>%s</sso-token></auth></config-auth>" % escape(token["v"]), "login")
 st = ET.fromstring(reply).findtext(".//session-token")
 if not st: fail("the gateway refused the sign-in" + (": " + ET.fromstring(reply).findtext(".//error", "").strip()[:200] if "<error" in reply else ""))
