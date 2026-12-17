@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 import gi
 gi.require_version("Gtk", "3.0"); gi.require_version("WebKit2", "4.1")
-from gi.repository import Gtk, WebKit2, GLib
+from gi.repository import Gdk, Gtk, WebKit2, GLib
 
 if len(sys.argv) < 2: sys.exit(__doc__)
 GW = sys.argv[1]
@@ -56,7 +56,12 @@ ctx = WebKit2.WebContext.new_with_website_data_manager(mgr)
 cm = ctx.get_cookie_manager()
 cm.set_persistent_storage(data + "/cookies.sqlite", WebKit2.CookiePersistentStorage.SQLITE)
 view = WebKit2.WebView.new_with_context(ctx)
-win = Gtk.Window(title="Work VPN login"); win.set_default_size(560, 760); win.add(view)
+# A window of a fixed size: tiling window managers float those, above a fullscreen
+# window too. A tiled one opened behind the fullscreen window, where nobody saw it.
+display = Gdk.Display.get_default()
+heights = [display.get_monitor(i).get_geometry().height for i in range(display.get_n_monitors())] if display else []
+view.set_size_request(560, max(400, min([760] + [h - 80 for h in heights])))
+win = Gtk.Window(title="Work VPN login"); win.set_resizable(False); win.add(view)
 token = {}
 again = {"left": 1, "timer": 0}
 
